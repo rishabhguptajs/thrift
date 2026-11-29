@@ -62,9 +62,7 @@ Step 1 also computes logits for the last position only (the 248k-vocab lm_head o
 | 4b | fast batched prefill: fused weights, `F.rms_norm`, SDPA (`is_causal`, `enable_gqa`) straight into the prealloc KV, `torch.compile`d chunked DeltaNet | ✅ prefill A/B (same process): B=1 203 → 168 ms, B=16 3.00 → 2.40 s (matmul floor ~2.07 s) · bf16, total tok/s (ttft): B=1 24.6 (0.17 s) · B=4 74.0 (0.61 s) · **B=8 119.8 (1.20 s), ₹0.46/1M tok, 4.38 GB** (50× cheaper than naive) · B=16 109.7 (2.66 s, run got hot: decode fell 161 → 146, which prefill doesn't touch) · ppl 14.939 |
 | 5 | speculative decoding with the built-in MTP head as the guesser (`--variant spec --k 2`), 1 user | ✅ bf16, 512-token reply: **41.9 tok/s vs 24.0 for `fast` (+75%), ₹1.33/1M tok** (vs ₹2.32) · 64% of guesses accepted, 2.28 tokens per 2B pass · ttft 0.19 s · 4.33 GB · fp32: **512/512 tokens = `fast`**, `verify.py` 24/24 vs HF |
 | 6 | continuous batching: 8 slots, any prompt length, a finished request's slot is refilled right away (`lab/serve.py`) | ✅ 32 mixed requests (prompts 64–256, replies 32–256 tokens), bf16: one at a time 193 s · 21.9 tok/s · ₹2.54/1M · avg wait for first token 93 s → static batches of 8: 57 s · 73.7 tok/s · ₹0.75 · 22 s → **continuous: 42 s · 99.9 tok/s · ₹0.56/1M · avg wait 14 s** (−26% time vs static, 4.6× vs alone) · fp32 tiny-model tests: every request = run alone |
-| 7 | prefix caching - lossless | |
 | 8 | long context: chunked prefill (`fast.prefill_chunked`, 256-token chunks carrying DeltaNet state + K/V), 1k → 32k tokens; grouped-matmul decode attention for caches ≥ 4k (`fast.decode_attention`) | ✅ bf16, typing speed 25.0 / 23.4 / 23.2 / 22.6 / **21.1 tok/s** at 1k / 4k / 8k / 16k / **32k** (was 17.0 at 32k with SDPA) · reading the prompt 775 → 629 tok/s (32k in 52 s) · attention KV 13 → **403 MB** + DeltaNet **20 MB flat** (an all-attention model of this shape: 1.6 GB) · GPU 4.30 → 5.40 GB · ₹2.22 → ₹2.64 per 1M typed |
-| - | ~~weight / KV quantization, pruning, distillation~~ - skipped: they trade quality for cost | |
 
 Step 4 notes:
 - **Lossless in fp32**: on the real model, a batch of 16 gives every row the same 32 greedy tokens as running it alone (and the tiny-model tests check this on CPU + MPS).
@@ -170,7 +168,7 @@ What each fix bought (ms/token, interleaved in one process with `--compare` beca
 | + `torch.compile` only | 43.3 | inductor's Metal backend fuses the remaining elementwise chains. Works on MPS in torch 2.15, with `emulate_precision_casts` so bf16 rounding matches eager |
 | **`fast`** (both) | **40.3** | 94% of the way to matmul-only time (37.2). What's left: SDPA, KV writes, conv, graph boundaries |
 
-Not done / didn't help: removing host syncs (GPU-bound, see above), a custom GEMV (no faster than PyTorch's, ~100 GB/s),
+Tried, didn't help: removing host syncs (GPU-bound, see above), a custom GEMV (no faster than PyTorch's, ~100 GB/s),
 compiling the whole step (the growing KV length would recompile every token, so attention stays eager).
 Gotcha: fusing weights on the GPU left `current_allocated_memory` flat but grew the Metal driver footprint
 from 4.3 to 6.5 GB (rows 9–10 in results.db). Freed blocks sit in heaps shared with live weights. Fix: fuse on the CPU, then move the model back.

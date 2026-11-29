@@ -117,14 +117,6 @@ Heavy runs (real model) take a few minutes each. Plug the laptop in: it's fanles
 | `tests/test_engine.py` | tiny random model: every step checked for exact output |
 | [`docs/notes.md`](docs/notes.md) | the full lab notebook: profiles, per-step numbers, dead ends |
 
-## Not done (yet)
-
-- Prefix caching (reuse the memory of a shared system prompt)
-- Chunked prefill inside the server, so a new user joining doesn't pause everyone
-- A single-file C + Metal version, for learning
-
-Quantization, pruning and distillation are left out on purpose: they trade quality for cost.
-
 ## License
 
 MIT
