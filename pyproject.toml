@@ -1,0 +1,19 @@
+[project]
+name = "thrift"
+version = "0.1.0"
+description = "Making Qwen3.5-2B cheap to run on a MacBook, one lossless optimization at a time"
+authors = [
+    { name = "Rishabh Gupta", email = "rishabhgupta4523@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "datasets>=5.2.0",
+    "huggingface-hub>=2.5.0",
+    "safetensors>=0.8.0",
+    "tokenizers>=0.23.3",
+    "torch>=2.15.0",
+    "transformers>=5.24.1",
+]
+
+[tool.uv]
+package = false
